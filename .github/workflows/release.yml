@@ -21,6 +21,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/orca2fa.exe dist/
+          Copy-Item target/release/orca2fa-gui.exe dist/
           Copy-Item -Recurse extension dist/extension
           Compress-Archive -Path dist/* -DestinationPath orca2fa-windows-x64.zip
           (Get-FileHash orca2fa-windows-x64.zip -Algorithm SHA256).Hash | Out-File sha256.txt

@@ -2,6 +2,7 @@ mod autotype;
 mod config;
 mod backup;
 mod daemon;
+mod icons;
 mod importers;
 mod install;
 mod native_host;
@@ -255,6 +256,14 @@ fn main() -> anyhow::Result<()> {
         "popup" => {
             let target = args.iter().position(|a| a == "--target").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
             popup::run(target)?;
+        }
+        // Kısayol bunu çalıştırır: tray süreci yoksa başlatır, sonra popup'ı açar.
+        "open" => {
+            if !daemon::running() {
+                daemon::start_detached()?;
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            daemon::spawn_popup(0);
         }
         "clip-clear" => popup::clip_clear()?,
         _ => usage(),

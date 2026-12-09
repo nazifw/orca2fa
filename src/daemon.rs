@@ -120,7 +120,10 @@ pub fn autostart_enabled() -> bool {
 
 pub fn set_autostart(on: bool) -> bool {
     if on {
-        let val = format!("\"{}\" daemon", exe().display());
+        // Pencere açmayan başlatıcı varsa onu kullan (oturum açılışında siyah konsol penceresi çıkmasın).
+        let me = exe();
+        let gui = me.with_file_name("orca2fa-gui.exe");
+        let val = format!("\"{}\" daemon", if gui.exists() { gui } else { me }.display());
         reg(&["add", RUN_KEY, "/v", "orca2fa", "/t", "REG_SZ", "/d", &val, "/f"])
     } else {
         reg(&["delete", RUN_KEY, "/v", "orca2fa", "/f"])
@@ -279,9 +282,20 @@ pub fn run() -> anyhow::Result<()> {
 /// Konsoldan çağrılınca kendini ayrık bir arka plan süreci olarak başlatır.
 pub fn start_detached() -> anyhow::Result<()> {
     const DETACHED_PROCESS: u32 = 0x0000_0008;
-    std::process::Command::new(exe())
-        .arg("daemon")
-        .creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW)
-        .spawn()?;
+    const BREAKAWAY: u32 = 0x0100_0000; // üst sürecin iş nesnesi kapanınca tray süreci ölmesin
+    use std::process::Stdio;
+    // Boruları miras alma: aksi halde başlatan komutun çıktısı (ör. `install | ...`) süreç yaşadıkça kapanmaz.
+    let spawn = |flags: u32| {
+        std::process::Command::new(exe())
+            .arg("daemon")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(flags)
+            .spawn()
+    };
+    if spawn(DETACHED_PROCESS | CREATE_NO_WINDOW | BREAKAWAY).is_err() {
+        spawn(DETACHED_PROCESS | CREATE_NO_WINDOW)?; // iş nesnesi ayrılmaya izin vermiyorsa
+    }
     Ok(())
 }

@@ -44,6 +44,37 @@ fn handle(req: &Value) -> Value {
                 .collect();
             json!({"ok": true, "codes": codes})
         }
+        // Araç çubuğu penceresi için: tüm hesaplar, bu siteyle eşleşenler önde.
+        Some("list") => {
+            let host = req.get("host").and_then(Value::as_str).unwrap_or("");
+            let accounts = match vault::load() {
+                Ok(a) => a,
+                Err(e) if vault::is_locked_err(&e) => return json!({"ok": false, "error": "locked"}),
+                Err(e) => return json!({"ok": false, "error": e.to_string()}),
+            };
+            let now = crate::totp::now();
+            let mut rows: Vec<(bool, Value)> = accounts
+                .iter()
+                .filter_map(|a| {
+                    let m = !host.is_empty() && a.domains.iter().any(|d| host_matches(host, d));
+                    a.code_at(now).ok().map(|c| {
+                        (m, json!({"issuer": a.issuer, "name": a.name, "label": a.display(), "code": c,
+                                   "remaining": crate::totp::remaining(now, a.period), "period": a.period, "match": m,
+                                   "domain": a.icon_domain()}))
+                    })
+                })
+                .collect();
+            rows.sort_by_key(|(m, _)| !*m); // kararlı sıralama: eşleşenler önce
+            json!({"ok": true, "accounts": rows.into_iter().map(|(_, v)| v).collect::<Vec<_>>()})
+        }
+        Some("open_app") => {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new(std::env::current_exe().unwrap_or_default())
+                .arg("popup")
+                .creation_flags(0x0800_0000)
+                .spawn();
+            json!({"ok": true})
+        }
         _ => json!({"ok": false, "error": "bilinmeyen işlem"}),
     }
 }

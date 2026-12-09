@@ -31,6 +31,8 @@ impl Account {
     pub fn display(&self) -> String {
         if self.issuer.is_empty() {
             self.name.clone()
+        } else if self.name.is_empty() {
+            self.issuer.clone()
         } else {
             format!("{} ({})", self.issuer, self.name)
         }
@@ -38,6 +40,27 @@ impl Account {
     pub fn code_at(&self, unix: u64) -> anyhow::Result<String> {
         let s = totp::decode_secret(&self.secret)?;
         Ok(totp::totp_at(&s, unix, self.period, self.algo, self.digits))
+    }
+    /// Simge için alan adı: bağlı ilk alan adı, yoksa bilinen hizmet adından tahmin (yalnızca görsel; otomatik doldurmayı etkilemez).
+    pub fn icon_domain(&self) -> Option<String> {
+        if let Some(d) = self.domains.first() {
+            return Some(d.clone());
+        }
+        let hay = format!("{} {}", self.issuer, self.name).to_lowercase();
+        const KNOWN: &[(&str, &str)] = &[
+            ("github", "github.com"), ("gitlab", "gitlab.com"), ("bitbucket", "bitbucket.org"), ("cloudflare", "cloudflare.com"),
+            ("spacemail", "spaceship.com"), ("spaceship", "spaceship.com"), ("oracle", "oracle.com"), ("google", "google.com"),
+            ("microsoft", "microsoft.com"), ("outlook", "outlook.com"), ("amazon", "amazon.com"), ("aws", "aws.amazon.com"),
+            ("discord", "discord.com"), ("dropbox", "dropbox.com"), ("facebook", "facebook.com"), ("instagram", "instagram.com"),
+            ("twitter", "x.com"), ("linkedin", "linkedin.com"), ("reddit", "reddit.com"), ("binance", "binance.com"),
+            ("coinbase", "coinbase.com"), ("kraken", "kraken.com"), ("namecheap", "namecheap.com"), ("godaddy", "godaddy.com"),
+            ("digitalocean", "digitalocean.com"), ("hetzner", "hetzner.com"), ("proton", "proton.me"), ("steam", "steampowered.com"),
+            ("epic games", "epicgames.com"), ("paypal", "paypal.com"), ("stripe", "stripe.com"), ("slack", "slack.com"),
+            ("notion", "notion.so"), ("npm", "npmjs.com"), ("docker", "docker.com"), ("heroku", "heroku.com"), ("vercel", "vercel.com"),
+            ("netlify", "netlify.com"), ("openai", "openai.com"), ("anthropic", "anthropic.com"), ("telegram", "telegram.org"),
+            ("twitch", "twitch.tv"), ("apple", "apple.com"), ("yahoo", "yahoo.com"), ("bitwarden", "bitwarden.com"),
+        ];
+        KNOWN.iter().find(|(k, _)| hay.contains(k)).map(|(_, d)| d.to_string())
     }
     pub fn code(&self) -> anyhow::Result<String> {
         self.code_at(totp::now())

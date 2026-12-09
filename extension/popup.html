@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>orca2fa</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+      <input id="q" type="search" placeholder="Hesap ara" autocomplete="off" spellcheck="false" aria-label="Hesap ara">
+    </div>
+    <button id="open" class="icon-btn" title="Uygulamayı aç (hesap ekle/düzenle)" aria-label="Uygulamayı aç">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+    </button>
+  </header>
+  <div id="site" class="site" hidden></div>
+  <main id="list" role="list"></main>
+  <div id="state" class="state" hidden></div>
+  <footer>
+    <span><kbd>↑</kbd><kbd>↓</kbd> seç</span>
+    <span><kbd>Enter</kbd> kopyala</span>
+    <span id="toast" role="status" aria-live="polite"></span>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

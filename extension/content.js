@@ -61,6 +61,17 @@
     }
   }
 
+  // Araç çubuğu penceresinden gelen "doldur" isteği: odaktaki alana, yoksa bu çerçevedeki ilk OTP alanına yazar.
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (msg?.op !== "fill" || typeof msg.code !== "string" || !/^\d{4,10}$/.test(msg.code)) return;
+    const active = document.activeElement;
+    const target = active && active.tagName === "INPUT" && visible(active) ? active
+      : [...document.querySelectorAll("input")].find(isOtpInput);
+    if (!target) return; // bu çerçevede alan yok; başka çerçeve yanıtlar
+    fill(target, msg.code);
+    reply({ filled: true });
+  });
+
   let timer;
   const schedule = () => { clearTimeout(timer); timer = setTimeout(scan, 300); };
   new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });

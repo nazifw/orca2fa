@@ -8,11 +8,52 @@ use std::path::PathBuf;
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
-const EXT_FILES: [(&str, &str); 3] = [
-    ("manifest.json", include_str!("../extension/manifest.json")),
-    ("background.js", include_str!("../extension/background.js")),
-    ("content.js", include_str!("../extension/content.js")),
+const EXT_FILES: [(&str, &[u8]); 10] = [
+    ("manifest.json", include_bytes!("../extension/manifest.json")),
+    ("background.js", include_bytes!("../extension/background.js")),
+    ("content.js", include_bytes!("../extension/content.js")),
+    ("popup.html", include_bytes!("../extension/popup.html")),
+    ("popup.css", include_bytes!("../extension/popup.css")),
+    ("popup.js", include_bytes!("../extension/popup.js")),
+    ("icons/icon16.png", include_bytes!("../extension/icons/icon16.png")),
+    ("icons/icon32.png", include_bytes!("../extension/icons/icon32.png")),
+    ("icons/icon48.png", include_bytes!("../extension/icons/icon48.png")),
+    ("icons/icon128.png", include_bytes!("../extension/icons/icon128.png")),
 ];
+const ICO: &[u8] = include_bytes!("../assets/orca2fa.ico");
+
+/// Masaüstü kısayolu (popup'ı açar), simge: kurulum klasöründeki orca2fa.ico.
+fn desktop_shortcut(dir: &std::path::Path, exe: &std::path::Path) {
+    let gui = dir.join("orca2fa-gui.exe");
+    let exe = if gui.exists() { &gui } else { exe };
+    let ico = dir.join("orca2fa.ico");
+    if std::fs::write(&ico, ICO).is_err() {
+        return;
+    }
+    let q = |p: &std::path::Path| p.display().to_string().replace('\'', "''");
+    let script = format!(
+        r#"$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut("$d\orca2fa.lnk"); $s.TargetPath='{}'; $s.Arguments='open'; $s.IconLocation='{},0'; $s.Description='orca2fa 2FA kodları'; $s.WorkingDirectory='{}'; $s.Save()"#,
+        q(exe),
+        q(&ico),
+        q(dir)
+    );
+    let _ = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(NO_WINDOW)
+        .output();
+}
+
+fn remove_desktop_shortcut() {
+    let _ = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            r#"Remove-Item -Force ([Environment]::GetFolderPath('Desktop')+'\orca2fa.lnk') -ErrorAction SilentlyContinue"#,
+        ])
+        .creation_flags(NO_WINDOW)
+        .output();
+}
 
 pub fn install_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("ORCA2FA_INSTALL_DIR") {
@@ -41,7 +82,7 @@ pub fn install() -> anyhow::Result<()> {
     let src = std::env::current_exe()?;
     let dir = install_dir();
     let dst = dir.join("orca2fa.exe");
-    std::fs::create_dir_all(dir.join("extension"))?;
+    std::fs::create_dir_all(dir.join("extension").join("icons"))?;
 
     stop_running();
     if src.canonicalize().ok() != dst.canonicalize().ok() {
@@ -62,9 +103,15 @@ pub fn install() -> anyhow::Result<()> {
             anyhow::bail!("exe kopyalanamadı ({}): {e}", dst.display());
         }
     }
+    // Pencere açmayan başlatıcı (kısayol + otomatik başlatma): derleme çıktısında ana exe'nin yanındadır.
+    let gui_src = src.with_file_name("orca2fa-gui.exe");
+    if gui_src.exists() && gui_src.canonicalize().ok() != dir.join("orca2fa-gui.exe").canonicalize().ok() {
+        std::fs::copy(&gui_src, dir.join("orca2fa-gui.exe"))?;
+    }
     for (name, body) in EXT_FILES {
         std::fs::write(dir.join("extension").join(name), body)?;
     }
+    desktop_shortcut(&dir, &dst);
 
     run_installed(&dst, &["install-extension-host"])?;
     run_installed(&dst, &["autostart", "on"])?;
@@ -92,6 +139,9 @@ pub fn uninstall() -> anyhow::Result<()> {
             .output();
     }
     let dir = install_dir();
+    remove_desktop_shortcut();
+    let _ = std::fs::remove_file(dir.join("orca2fa.ico"));
+    let _ = std::fs::remove_file(dir.join("orca2fa-gui.exe"));
     let _ = std::fs::remove_dir_all(dir.join("extension"));
     let _ = std::fs::remove_file(vault::data_dir().join("native-host.json"));
     let here = std::env::current_exe()?;

@@ -5,7 +5,7 @@ sırlar yalnızca bu bilgisayarda, şifreli bir kasada durur.
 
 - **Arka planda ~2 MB özel bellek, ~0 CPU.** Tray süreci GUI kütüphanesi taşımaz; popup ayrı bir süreç olarak açılır ve kapanır.
 - **Genel kısayol** (varsayılan `Ctrl+Alt+O`): aktif pencerenin başlığına göre doğru hesabı bulup kodu oraya yazar.
-- **Popup:** arama, akıcı halka zamanlayıcı, koyu/açık tema, hesap düzenleme.
+- **Popup:** sağ altta (tepsinin üstünde) açılır; arama, akıcı halka zamanlayıcı, koyu/açık tema, hesap düzenleme, site simgeleri.
 - **Chrome/Edge eklentisi:** 2FA alanını algılar ve yalnızca hesaba bağladığın alan adında doldurur (taklit alan adlarında doldurmaz).
 - **İçe aktarma:** `otpauth://` bağlantıları, Google Authenticator toplu QR'ı, Aegis, 2FAS (düz veya şifreli), QR görselleri.
 - **Parola korumalı yedek** ve isteğe bağlı **ana parola**.
@@ -21,7 +21,7 @@ cargo build --release
 .\target\release\orca2fa.exe install
 ```
 
-`install` şunları yapar: exe'yi `%LOCALAPPDATA%\orca2fa` içine kopyalar, eklenti dosyalarını açar, Chrome/Edge için
+`install` şunları yapar: exe'yi (ve pencere açmayan başlatıcı `orca2fa-gui.exe`'yi) `%LOCALAPPDATA%\orca2fa` içine kopyalar, masaüstüne simgeli kısayol koyar, eklenti dosyalarını açar, Chrome/Edge için
 native messaging kaydını yazar, Windows ile başlatmayı açar ve arka planı başlatır. Kasan (`%APPDATA%\orca2fa`)
 kurulumdan ve `uninstall`'dan etkilenmez.
 
@@ -78,3 +78,9 @@ ve ikisini birlikte güncelle; aksi halde tarayıcı köprüsü senin eklentini 
 ## Lisans
 
 [MIT](LICENSE)
+
+## Site simgeleri ve gizlilik
+
+Hesabın alan adı varsa (veya hizmet adı yaygın bir siteyse) simge, o sitenin kendi `favicon.ico` / `<link rel="icon">` dosyasından
+indirilir ve `%APPDATA%\orca2fa\icons` içinde önbelleklenir. Üçüncü taraf servis kullanılmaz; istek yalnızca zaten hesabın olduğu
+siteye gider. İndirilemezse harf rozeti gösterilir. Simge tahmini yalnızca görseldir, otomatik doldurmayı etkilemez.

@@ -5,8 +5,15 @@
   "description": "orca2fa yerel 2FA doğrulayıcısı için otomatik kod doldurma",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj8Sc8ORGuTB3zH/c3249ymvTa6vGexARf8sQImnYIJOeFFd3czwYP0Y7Mcn2MbJPsgfMQPkbQQ24xAF1q09Q8pbCFKdheMiGqwpVUVnbr0a0shmWlYkWQ4fimVKORpZeC3CzI5QhVZMT6WunlfQ78CCEDDbGT4HPG/dh4mIP4Me55WsRiRDfABvZGVNRfosn+/DjD0leIfbmO5WiicuGrI3fxFYEARNLITXPWjJ7La3Ht61wLeYV/KuJtprGJ4kIiwkxHW1t6PN8lLQ8u+E1DiJr1LZ0U9osoS3XdY4VAKgKI8xHZ1WD+kCtPTjNtuPAZbNVnuInef6gF5/Uok5JoQIDAQAB",
   "permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "activeTab"
   ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -23,6 +30,11 @@
     }
   ],
   "action": {
-    "default_title": "orca2fa"
+    "default_title": "orca2fa",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   }
 }

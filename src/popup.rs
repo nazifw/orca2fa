@@ -155,6 +155,10 @@ struct App {
     edit: Option<Edit>,
     /// (hesap indeksi, alan adı önerilsin mi) — ctx gerektiği için bir sonraki karede açılır.
     pending_edit: Option<(usize, bool)>,
+    /// alan adı -> simge dokusu (None: henüz yok / indirilemedi)
+    icons: std::collections::HashMap<String, Option<egui::TextureHandle>>,
+    icon_check: std::collections::HashMap<String, Instant>,
+    icons_requested: bool,
 }
 
 #[derive(Default)]
@@ -429,6 +433,32 @@ impl App {
     }
 }
 
+impl App {
+    /// Önbellekte hazır olan simgeleri doku olarak yükler; eksikler için bir kez indirme başlatır.
+    fn load_icons(&mut self, ctx: &egui::Context, domains: &[String]) {
+        if !self.icons_requested {
+            self.icons_requested = true;
+            crate::icons::request(domains.to_vec());
+        }
+        for d in domains {
+            if matches!(self.icons.get(d), Some(Some(_))) {
+                continue;
+            }
+            if self.icon_check.get(d).is_some_and(|t| t.elapsed() < Duration::from_millis(700)) {
+                continue;
+            }
+            self.icon_check.insert(d.clone(), Instant::now());
+            let Some(path) = crate::icons::png_path(d) else { continue };
+            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let Ok(img) = image::load_from_memory(&bytes) else { continue };
+            let rgba = img.to_rgba8();
+            let ci = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+            let tex = ctx.load_texture(format!("icon-{d}"), ci, egui::TextureOptions::LINEAR);
+            self.icons.insert(d.clone(), Some(tex));
+        }
+    }
+}
+
 impl eframe::App for App {
     fn clear_color(&self, _v: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 0.0]
@@ -563,6 +593,10 @@ impl eframe::App for App {
         }
         y += STRIP_H + 4.0;
 
+        // ---- Simgeler: indirilmiş olanları dokuya çevir, eksikleri arka planda iste ----
+        let doms: Vec<String> = vis.iter().filter_map(|&i| self.accounts[i].icon_domain()).collect();
+        self.load_icons(&ctx, &doms);
+
         // ---- Liste ----
         let list_h = list_height(self.accounts.len());
         let list_rect = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(inner_w, list_h));
@@ -582,6 +616,7 @@ impl eframe::App for App {
         } else {
             let (sel, done, target_typed) = (self.sel, self.done.as_ref().map(|d| d.account), self.done.as_ref().is_some_and(|d| d.typed));
             let accounts = &self.accounts;
+            let icons = &self.icons;
             ui.scope_builder(egui::UiBuilder::new().max_rect(list_rect), |ui| {
                 ui.spacing_mut().item_spacing.y = ROW_GAP;
                 egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
@@ -610,9 +645,16 @@ impl eframe::App for App {
                         let key = if a.issuer.is_empty() { &a.name } else { &a.issuer };
                         let (bg, fg) = badge_colors(key);
                         let badge = Rect::from_center_size(Pos2::new(rect.left() + 12.0 + 19.0, cy), Vec2::splat(38.0));
-                        p.rect_filled(badge, 11.0, bg);
-                        let letter = key.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or("?".into());
-                        p.text(badge.center(), Align2::CENTER_CENTER, letter, semibold(17.0), fg);
+                        let icon = a.icon_domain().and_then(|d| icons.get(&d).cloned().flatten());
+                        if let Some(tex) = icon {
+                            // Açık zeminli kutu: koyu logolar (ör. GitHub) koyu temada da görünsün.
+                            p.rect_filled(badge, 11.0, Color32::from_rgb(0xF3, 0xF5, 0xF9));
+                            p.image(tex.id(), badge.shrink(8.0), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                        } else {
+                            p.rect_filled(badge, 11.0, bg);
+                            let letter = key.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or("?".into());
+                            p.text(badge.center(), Align2::CENTER_CENTER, letter, semibold(17.0), fg);
+                        }
 
                         // Sağ blok: halka (+ kod)
                         let period = a.period as f64;
@@ -842,7 +884,7 @@ impl App {
             focus: Some(if suggested { 2 } else { 0 }),
             suggested,
         });
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(W, window_height_with(EDIT_H))));
+        set_height(&ctx, window_height_with(EDIT_H));
     }
 
     fn ui_unlock(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -887,7 +929,7 @@ impl App {
                 Ok(accts) => {
                     self.accounts = accts;
                     self.set_status("Kilit açıldı");
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(W, window_height(self.accounts.len()))));
+                    set_height(&ctx, window_height(self.accounts.len()));
                     return;
                 }
                 Err(e) => {
@@ -902,7 +944,7 @@ impl App {
 
     fn close_edit(&mut self, ctx: &egui::Context) {
         self.edit = None;
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(W, window_height(self.accounts.len()))));
+        set_height(&ctx, window_height(self.accounts.len()));
     }
 
     fn ui_edit(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -1025,6 +1067,30 @@ mod tests {
     }
 }
 
+/// Çalışma alanının (görev çubuğu hariç) sağ alt köşesi: sistem tepsisinin hemen üstü.
+fn anchor_pos(h: f32) -> Pos2 {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+    const MARGIN: f32 = 12.0;
+    unsafe {
+        // Piksel koordinatları için süreç DPI farkında olmalı (winit de aynısını ister; tekrar çağrı zararsız).
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let mut r = RECT::default();
+        if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut RECT as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_err() {
+            return Pos2::new(100.0, 100.0);
+        }
+        let scale = (GetDpiForSystem() as f32 / 96.0).max(0.5);
+        Pos2::new((r.right as f32 / scale - W - MARGIN).max(0.0), (r.bottom as f32 / scale - h - MARGIN).max(0.0))
+    }
+}
+
+/// Boyut değişince alt kenarı sabit tutar (pencere tepsiden yukarı doğru büyür).
+fn set_height(ctx: &egui::Context, h: f32) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(W, h)));
+    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(anchor_pos(h)));
+}
+
 pub fn run(target: isize) -> anyhow::Result<()> {
     let locked = vault::is_locked();
     let accounts = if locked { vec![] } else { vault::load()? };
@@ -1036,12 +1102,12 @@ pub fn run(target: isize) -> anyhow::Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([W, height])
+            .with_position(anchor_pos(height))
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(false)
             .with_taskbar(false)
             .with_always_on_top(),
-        centered: true,
         ..Default::default()
     };
     eframe::run_native(
@@ -1065,6 +1131,9 @@ pub fn run(target: isize) -> anyhow::Result<()> {
                 unlock: if locked { Some(Unlock { first: true, ..Default::default() }) } else { None },
                 edit: None,
                 pending_edit: None,
+                icons: Default::default(),
+                icon_check: Default::default(),
+                icons_requested: false,
             };
             Ok(Box::new(app))
         }),

@@ -187,6 +187,21 @@ fn parse_json(v: &Value, rep: &mut Report, pass: Option<&str>) -> anyhow::Result
         }
         return Ok(true);
     }
+    // Düz "accounts" dizisi (ör. authenticator-backup-*.json): {"accounts":[{"issuer","name","secret","algorithm","digits","period"}]}
+    if let Some(list) = v.get("accounts").and_then(Value::as_array) {
+        if list.iter().any(|e| e.get("secret").is_some()) {
+            for e in list {
+                if s(e, "secret").is_empty() {
+                    rep.skipped.push(format!("{}: sır yok", s(e, "issuer")));
+                    continue;
+                }
+                let issuer = if s(e, "issuer").is_empty() { s(e, "name") } else { s(e, "issuer") };
+                let name = if s(e, "name") == issuer { "" } else { s(e, "name") };
+                rep.accounts.push(acct(issuer, name, s(e, "secret"), algo_from(s(e, "algorithm")), n(e, "digits", 6) as u32, n(e, "period", 30))?);
+            }
+            return Ok(true);
+        }
+    }
     if let Some(enc) = v.get("servicesEncrypted").and_then(Value::as_str) {
         let pass = pass.ok_or(NeedsPassword("2FAS"))?;
         let services = twofas_decrypt(enc, pass)?;
@@ -397,6 +412,15 @@ mod tests {
                 "params":{"nonce":HEXLOWER_PERMISSIVE.encode(&n2),"tag":HEXLOWER_PERMISSIVE.encode(dtag)}},
             "db":BASE64.encode(dct)})
         .to_string()
+    }
+
+    #[test]
+    fn accounts_array_format() {
+        let j = r#"{"version":"2.0","accounts":[{"issuer":"GitHub","name":"me","secret":"GEZDGNBVGY3TQOJQ","algorithm":"SHA1","digits":6,"period":30},{"issuer":"X","name":"X","secret":"GEZDGNBVGY3TQOJQ"}]}"#;
+        let mut rep = Report::default();
+        from_text(j, &mut rep).unwrap();
+        assert_eq!(rep.accounts.len(), 2);
+        assert_eq!(rep.accounts[1].name, "");
     }
 
     #[test]
