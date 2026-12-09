@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "orca2fa",
+  "version": "0.1.0",
+  "description": "orca2fa yerel 2FA doğrulayıcısı için otomatik kod doldurma",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj8Sc8ORGuTB3zH/c3249ymvTa6vGexARf8sQImnYIJOeFFd3czwYP0Y7Mcn2MbJPsgfMQPkbQQ24xAF1q09Q8pbCFKdheMiGqwpVUVnbr0a0shmWlYkWQ4fimVKORpZeC3CzI5QhVZMT6WunlfQ78CCEDDbGT4HPG/dh4mIP4Me55WsRiRDfABvZGVNRfosn+/DjD0leIfbmO5WiicuGrI3fxFYEARNLITXPWjJ7La3Ht61wLeYV/KuJtprGJ4kIiwkxHW1t6PN8lLQ8u+E1DiJr1LZ0U9osoS3XdY4VAKgKI8xHZ1WD+kCtPTjNtuPAZbNVnuInef6gF5/Uok5JoQIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "orca2fa"
+  }
+}

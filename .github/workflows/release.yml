@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Paketle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/orca2fa.exe dist/
+          Copy-Item -Recurse extension dist/extension
+          Compress-Archive -Path dist/* -DestinationPath orca2fa-windows-x64.zip
+          (Get-FileHash orca2fa-windows-x64.zip -Algorithm SHA256).Hash | Out-File sha256.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            orca2fa-windows-x64.zip
+            sha256.txt
