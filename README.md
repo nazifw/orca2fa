@@ -1,86 +1,124 @@
+<div align="center">
+
+<img src="extension/icons/icon128.png" width="84" alt="orca2fa logo">
+
 # orca2fa
 
-Hafif, yerel ve açık kaynaklı bir **TOTP 2FA doğrulayıcısı** (Windows). Bulut yok, hesap yok, telemetri yok:
-sırlar yalnızca bu bilgisayarda, şifreli bir kasada durur.
+**A tiny, local-only TOTP authenticator for Windows.**<br>
+Global hotkey auto-typing · tray popup · Chrome/Edge extension · encrypted vault
 
-- **Arka planda ~2 MB özel bellek, ~0 CPU.** Tray süreci GUI kütüphanesi taşımaz; popup ayrı bir süreç olarak açılır ve kapanır.
-- **Genel kısayol** (varsayılan `Ctrl+Alt+O`): aktif pencerenin başlığına göre doğru hesabı bulup kodu oraya yazar.
-- **Popup:** sağ altta (tepsinin üstünde) açılır; arama, akıcı halka zamanlayıcı, koyu/açık tema, hesap düzenleme, site simgeleri.
-- **Chrome/Edge eklentisi:** 2FA alanını algılar ve yalnızca hesaba bağladığın alan adında doldurur (taklit alan adlarında doldurmaz).
-- **İçe aktarma:** `otpauth://` bağlantıları, Google Authenticator toplu QR'ı, Aegis, 2FAS (düz veya şifreli), QR görselleri.
-- **Parola korumalı yedek** ve isteğe bağlı **ana parola**.
+[English](README.md) · [Türkçe](README.tr.md)
 
-> Durum: kişisel kullanım için yazıldı. Sınırlar için [SECURITY.md](SECURITY.md)'ye bak.
+</div>
 
-## Kurulum
+<p align="center">
+  <img src="docs/img/popup-dark.png" width="330" alt="Desktop popup, dark theme">
+  &nbsp;&nbsp;
+  <img src="docs/img/popup-light.png" width="330" alt="Desktop popup, light theme">
+</p>
 
-Gereken: Windows 10/11, [Rust](https://rustup.rs) (MSVC araç zinciri).
+No cloud, no account, no telemetry. Your secrets never leave the machine, and the only network traffic is optional
+site-icon downloads (see [Privacy](#privacy)).
+
+> **Note:** the interface text is currently Turkish only. Contributions for localisation are welcome.
+
+## Features
+
+- **Lightweight.** About 2 MB of private memory and ~0% CPU while idle. The tray process links no GUI toolkit; the popup is a
+  separate short-lived process that appears when you need it. The whole thing is a single ~4 MB executable.
+- **Global hotkey** (default `Ctrl+Alt+O`). It looks at the title of the window you are in, finds the matching account and
+  **types the code for you**. If it cannot decide, it opens the popup.
+- **Popup** anchored above the system tray: instant search, smooth countdown rings (amber and red as the code expires),
+  site icons, dark/light theme, account editing.
+- **Chrome / Edge extension** with a toolbar icon and popup, plus automatic filling of 2FA inputs (including six-box digit
+  inputs). It fills only on the domains **you** bound to an account.
+- **Import** from `otpauth://` links, Google Authenticator export QR codes, Aegis and 2FAS (plain *and* encrypted), and QR
+  images. Export to a password-protected backup.
+- **Encrypted vault.** XChaCha20-Poly1305, key protected by Windows DPAPI, or optionally by a master passphrase (Argon2id).
+- **Clipboard-safe.** Copied codes are kept out of Windows clipboard history and cloud clipboard, and cleared after 30 s.
+
+<p align="center">
+  <img src="docs/img/extension-dark.png" width="300" alt="Browser extension popup, dark theme">
+  &nbsp;&nbsp;
+  <img src="docs/img/extension-light.png" width="300" alt="Browser extension popup, light theme">
+</p>
+
+## Install
+
+Requirements: Windows 10/11 and the [Rust](https://rustup.rs) toolchain (MSVC).
 
 ```powershell
 cargo build --release
 .\target\release\orca2fa.exe install
 ```
 
-`install` şunları yapar: exe'yi (ve pencere açmayan başlatıcı `orca2fa-gui.exe`'yi) `%LOCALAPPDATA%\orca2fa` içine kopyalar, masaüstüne simgeli kısayol koyar, eklenti dosyalarını açar, Chrome/Edge için
-native messaging kaydını yazar, Windows ile başlatmayı açar ve arka planı başlatır. Kasan (`%APPDATA%\orca2fa`)
-kurulumdan ve `uninstall`'dan etkilenmez.
+`install` copies the app to `%LOCALAPPDATA%\orca2fa`, unpacks the extension, registers the Chrome/Edge native messaging host,
+enables start-with-Windows, puts a shortcut with an icon on your desktop and starts the tray process. Your vault in
+`%APPDATA%\orca2fa` is never touched by install or uninstall.
 
-**Tarayıcı eklentisi (bir kez):** `chrome://extensions` → Geliştirici modu → "Paketlenmemiş öğe yükle" →
-`%LOCALAPPDATA%\orca2fa\extension`.
+**Browser extension (once):** open `chrome://extensions` → enable *Developer mode* → *Load unpacked* →
+choose `%LOCALAPPDATA%\orca2fa\extension`.
 
-## Kullanım
+> Windows 11 places new tray icons in the hidden-icons panel (`^`). Drag the orca2fa icon onto the taskbar to keep it visible.
+
+## Usage
 
 ```text
-orca2fa import <dosya>                   Hesapları içe aktar (QR görseli, JSON, metin; şifreliyse parola sorar)
-orca2fa list                             Hesaplar ve güncel kodlar
-orca2fa domain <arama> github.com        Hesabı alan adına bağla (eklenti yalnızca burada doldurur)
-orca2fa export yedek.o2fb                Parola korumalı yedek
-orca2fa restore yedek.o2fb               Yedekten geri yükle
-orca2fa passphrase set                   İsteğe bağlı ana parola
-orca2fa hotkey ctrl+alt+k                Kısayolu değiştir
-orca2fa theme auto|dark|light            Popup teması
-orca2fa uninstall                        Kurulumu kaldır (kasa silinmez)
+orca2fa import <file>                Import accounts (QR image, JSON, text; prompts for a password if encrypted)
+orca2fa list                         Accounts and current codes
+orca2fa domain <search> github.com   Bind an account to a domain (the extension fills only there)
+orca2fa export backup.o2fb           Password-protected backup
+orca2fa restore backup.o2fb          Restore from a backup
+orca2fa passphrase set               Optional master passphrase
+orca2fa hotkey ctrl+alt+k            Change the global hotkey
+orca2fa theme auto|dark|light        Popup theme
+orca2fa uninstall                    Remove the installation (the vault is kept)
 ```
 
-Popup'ta: `↑↓` seç, `Enter` yaz (kısayolla açıldıysa) veya kopyala, `Shift+Enter` kopyala, `F2` düzenle, `Esc` kapat.
-Kopyalanan kod Windows pano geçmişine/bulut panosuna alınmaz ve 30 sn sonra panodan silinir.
+In the popup: `↑` `↓` select, `Enter` types (when opened by the hotkey) or copies, `Shift+Enter` copies, `F2` edits,
+`Esc` closes. Left-click the tray icon to open the popup, right-click for the menu.
 
-### Masaüstü programlarında otomatik doldurma
+**Desktop apps.** There is no automatic detection, on purpose: you press the hotkey. If the window title matches the
+account's service name (or the *window title* field of its edit screen) the code is typed immediately, otherwise the popup
+opens. Windows does not let a normal process type into elevated (administrator) windows.
 
-Otomatik algılama yok, bilerek: Ctrl+Alt+O'ya basarsın. Pencere başlığı hesabın hizmet adıyla (veya düzenleme
-ekranındaki "Pencere başlığı" alanıyla) eşleşirse kod hemen yazılır, aksi halde popup açılır. Yönetici olarak
-çalışan pencerelere Windows normal süreçten yazmaya izin vermez.
+## How it works
 
-## Nasıl çalışır
-
-| Parça | Ne yapar |
+| Part | What it does |
 |---|---|
-| `src/totp.rs`, `otpauth.rs` | RFC 6238 (SHA1/256/512) ve `otpauth://` ayrıştırma |
-| `src/vault.rs` | XChaCha20-Poly1305 kasa; anahtar DPAPI ile veya Argon2id ana parolasıyla sarılı |
-| `src/daemon.rs`, `autotype.rs` | Tray, genel kısayol, `SendInput` ile yazma |
-| `src/popup.rs` | egui/glow popup (ayrı süreç) |
-| `src/native_host.rs`, `extension/` | Chrome/Edge native messaging köprüsü ve içerik betiği |
-| `src/importers.rs`, `backup.rs` | İçe aktarma ve şifreli yedek |
+| `src/totp.rs`, `otpauth.rs` | RFC 6238 (SHA-1/256/512) and `otpauth://` parsing |
+| `src/vault.rs` | XChaCha20-Poly1305 vault; key wrapped by DPAPI or an Argon2id master passphrase |
+| `src/daemon.rs`, `autotype.rs` | Tray, global hotkey, typing via `SendInput` |
+| `src/popup.rs`, `icons.rs` | egui/glow popup (separate process), site-icon cache |
+| `src/native_host.rs`, `extension/` | Chrome/Edge native messaging bridge, content script, toolbar popup |
+| `src/importers.rs`, `backup.rs` | Importers and encrypted backups |
+| `src/bin/orca2fa-gui.rs` | Window-less launcher used by the shortcut and autostart |
 
-## Geliştirme
+## Privacy
+
+If an account has a bound domain (or its service name is a well-known site), its icon is downloaded from **that site's own**
+`favicon.ico` / `<link rel="icon">` and cached in `%APPDATA%\orca2fa\icons`. No third-party icon service is used and no
+account data is sent. If a download fails, a letter badge is shown. Delete the `icons` folder any time. Icon guessing
+is purely visual and never affects auto-fill.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) (Turkish) for the full threat model. In short: the vault protects against theft of the files
+and other Windows users, **not** against malware running as you. Keep an encrypted `export` backup somewhere else.
+
+## Development
 
 ```powershell
 cargo test
 ```
 
-Testler gerçek kasana dokunmaz; manuel denemeler için `ORCA2FA_DATA_DIR` (kasa) ve `ORCA2FA_INSTALL_DIR` (kurulum)
-ortam değişkenleriyle ayrı klasör kullan.
+Tests never touch your real vault. For manual experiments set `ORCA2FA_DATA_DIR` (vault) and `ORCA2FA_INSTALL_DIR`
+(install location) to throw-away folders.
 
-**Fork'layanlar için:** eklentinin kimliği `extension/manifest.json` içindeki `key` alanından türer ve
-`src/native_host.rs` içindeki `EXT_ID` ile eşleşmelidir. Kendi kopyanı yayınlıyorsan yeni bir anahtar üret
-ve ikisini birlikte güncelle; aksi halde tarayıcı köprüsü senin eklentini reddeder.
+**Forks:** the extension ID derives from the `key` in `extension/manifest.json` and must match `EXT_ID` in
+`src/native_host.rs`. If you publish your own copy, generate a new key and update both, otherwise the native bridge will
+reject your extension.
 
-## Lisans
+## License
 
 [MIT](LICENSE)
-
-## Site simgeleri ve gizlilik
-
-Hesabın alan adı varsa (veya hizmet adı yaygın bir siteyse) simge, o sitenin kendi `favicon.ico` / `<link rel="icon">` dosyasından
-indirilir ve `%APPDATA%\orca2fa\icons` içinde önbelleklenir. Üçüncü taraf servis kullanılmaz; istek yalnızca zaten hesabın olduğu
-siteye gider. İndirilemezse harf rozeti gösterilir. Simge tahmini yalnızca görseldir, otomatik doldurmayı etkilemez.
